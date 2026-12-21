@@ -49,6 +49,10 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  EMBEDDED_WORKER: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 
   AI_PROVIDER: z.enum(['fallback', 'gemini', 'openai']).default('fallback'),
   AI_MODEL: z.string().trim().optional().default(''),

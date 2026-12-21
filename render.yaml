@@ -1,68 +1,29 @@
-envVarGroups:
-  - name: tomato-live-shared
-    envVars:
-      - key: JWT_SECRET
-        generateValue: true
-      - key: PAYMENT_WEBHOOK_SECRET
-        value: whsec_aiopen_r2_test
-
 services:
   - type: web
     name: tomato-live-api
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci && npx prisma generate
-    preDeployCommand: npx prisma migrate deploy
-    startCommand: npm start
+    startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /health
     envVars:
-      - fromGroup: tomato-live-shared
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 3000
       - key: DATABASE_URL
-        fromDatabase:
-          name: tomato-live-db
-          property: connectionString
+        sync: false
       - key: REDIS_URL
-        fromService:
-          type: redis
-          name: tomato-live-redis
-          property: connectionString
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: EMBEDDED_WORKER
+        value: "true"
       - key: ENABLE_EVAL_ENDPOINTS
         value: "true"
       - key: CORS_ORIGIN
         value: "*"
       - key: AI_PROVIDER
         value: fallback
-
-  - type: worker
-    name: tomato-live-worker
-    runtime: node
-    plan: starter
-    buildCommand: npm ci && npx prisma generate
-    startCommand: npm run worker
-    envVars:
-      - fromGroup: tomato-live-shared
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: tomato-live-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: tomato-live-redis
-          property: connectionString
-
-  - type: redis
-    name: tomato-live-redis
-    plan: starter
-    maxmemoryPolicy: noeviction
-    ipAllowList: []
-
-databases:
-  - name: tomato-live-db
-    plan: starter

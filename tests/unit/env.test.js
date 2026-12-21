@@ -16,11 +16,16 @@ describe('Environment Configuration Validation (src/config/env.js)', () => {
     expect(res.data.AI_PROVIDER).toBe('fallback');
   });
 
-  test('strictly parses ENABLE_EVAL_ENDPOINTS as "true" or "false" only', () => {
+  test('strictly parses ENABLE_EVAL_ENDPOINTS and EMBEDDED_WORKER as "true" or "false" only', () => {
     expect(parseEnv({ ...validBase, ENABLE_EVAL_ENDPOINTS: 'true' }).data.ENABLE_EVAL_ENDPOINTS).toBe(true);
     expect(parseEnv({ ...validBase, ENABLE_EVAL_ENDPOINTS: 'false' }).data.ENABLE_EVAL_ENDPOINTS).toBe(false);
     expect(parseEnv({ ...validBase, ENABLE_EVAL_ENDPOINTS: 'yes' }).success).toBe(false);
     expect(parseEnv({ ...validBase, ENABLE_EVAL_ENDPOINTS: '1' }).success).toBe(false);
+
+    expect(parseEnv(validBase).data.EMBEDDED_WORKER).toBe(false);
+    expect(parseEnv({ ...validBase, EMBEDDED_WORKER: 'true' }).data.EMBEDDED_WORKER).toBe(true);
+    expect(parseEnv({ ...validBase, EMBEDDED_WORKER: 'false' }).data.EMBEDDED_WORKER).toBe(false);
+    expect(parseEnv({ ...validBase, EMBEDDED_WORKER: 'yes' }).success).toBe(false);
   });
 
   test('validates DATABASE_URL and REDIS_URL protocols, hostnames, and rejects whitespace-only', () => {

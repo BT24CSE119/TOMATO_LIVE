@@ -73,7 +73,7 @@ export function createApp() {
   });
 
   app.get('/health', async (_req, res) => {
-    const withTimeout = (fn, ms = 1500) => {
+    const withTimeout = (fn, ms = 3000) => {
       const p = Promise.resolve().then(fn);
       p.catch(() => {});
       return Promise.race([
