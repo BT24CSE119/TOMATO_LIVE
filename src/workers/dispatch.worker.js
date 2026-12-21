@@ -2,7 +2,7 @@ import { Worker } from 'bullmq';
 import { createBullMQConnection, disconnectRedis } from '../config/redis.js';
 import { disconnectDatabase } from '../config/database.js';
 import { logger } from '../config/logger.js';
-import { DISPATCH_QUEUE_NAME } from '../queues/dispatch.queue.js';
+import { DISPATCH_QUEUE_NAME, closeDispatchQueue } from '../queues/dispatch.queue.js';
 import { processDispatchOrder, processExpireOffer } from '../modules/dispatch/dispatch.service.js';
 import { flushDispatchOutbox, purgePublishedOutbox } from '../modules/dispatch/outbox.service.js';
 
@@ -79,11 +79,35 @@ if (isDirectRun) {
   const worker = startDispatchWorker();
   logger.info('Tomato Live dispatch worker started');
 
+  let shuttingDown = false;
   const shutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info({ signal }, 'Shutting down dispatch worker...');
-    await worker.close();
-    await disconnectRedis();
-    await disconnectDatabase();
+
+    const forceExitTimer = setTimeout(() => {
+      logger.error({ signal }, 'Forced worker shutdown after 10s timeout');
+      process.exit(1);
+    }, 10000);
+    forceExitTimer.unref();
+
+    const steps = [
+      ['worker.close', () => worker.close()],
+      ['closeDispatchQueue', () => closeDispatchQueue()],
+      ['disconnectRedis', () => disconnectRedis()],
+      ['disconnectDatabase', () => disconnectDatabase()],
+    ];
+
+    for (const [name, fn] of steps) {
+      try {
+        await fn();
+      } catch (err) {
+        logger.error({ err, step: name }, 'Error during dispatch worker shutdown');
+      }
+    }
+
+    clearTimeout(forceExitTimer);
+    logger.info('Dispatch worker shutdown complete');
     process.exit(0);
   };
 
