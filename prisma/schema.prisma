@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REJECTED
+  SUPERSEDED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         Role
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  customer   Customer?
+  restaurant Restaurant?
+  rider      Rider?
+
+  @@map("users")
+}
+
+model Customer {
+  id         String  @id @default(uuid())
+  userId     String  @unique @map("user_id")
+  phone      String?
+  defaultLat Float?  @map("default_lat")
+  defaultLng Float?  @map("default_lng")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@map("customers")
+}
+
+model Restaurant {
+  id        String   @id @default(uuid())
+  userId    String   @unique @map("user_id")
+  name      String
+  lat       Float
+  lng       Float
+  address   String?
+  isOpen    Boolean  @default(true) @map("is_open")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  menuItems MenuItem[]
+  orders    Order[]
+
+  @@map("restaurants")
+}
+
+model MenuItem {
+  id           String  @id @default(uuid())
+  restaurantId String  @map("restaurant_id")
+  name         String
+  price        Decimal @db.Decimal(10, 2)
+  isAvailable  Boolean @default(true) @map("is_available")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([restaurantId])
+  @@map("menu_items")
+}
+
+model Rider {
+  id               String    @id @default(uuid())
+  userId           String    @unique @map("user_id")
+  capacity         Int       @default(2)
+  activeOrderCount Int       @default(0) @map("active_order_count")
+  isAvailable      Boolean   @default(true) @map("is_available")
+  lastSeenAt       DateTime? @map("last_seen_at")
+  lastLat          Float?    @map("last_lat")
+  lastLng          Float?    @map("last_lng")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+  offers DeliveryOffer[]
+
+  @@map("riders")
+}
+
+model Order {
+  id              String        @id @default(uuid())
+  customerId      String        @map("customer_id")
+  restaurantId    String        @map("restaurant_id")
+  riderId         String?       @map("rider_id")
+  status          OrderStatus   @default(PLACED)
+  paymentStatus   PaymentStatus @default(PENDING) @map("payment_status")
+  total           Decimal       @db.Decimal(10, 2)
+  deliveryLat     Float         @map("delivery_lat")
+  deliveryLng     Float         @map("delivery_lng")
+  deliveryAddress String?       @map("delivery_address")
+
+  placedAt    DateTime  @default(now()) @map("placed_at")
+  acceptedAt  DateTime? @map("accepted_at")
+  readyAt     DateTime? @map("ready_at")
+  assignedAt  DateTime? @map("assigned_at")
+  pickedUpAt  DateTime? @map("picked_up_at")
+  deliveredAt DateTime? @map("delivered_at")
+  cancelledAt DateTime? @map("cancelled_at")
+
+  customer   Customer        @relation(fields: [customerId], references: [id])
+  restaurant Restaurant      @relation(fields: [restaurantId], references: [id])
+  rider      Rider?          @relation(fields: [riderId], references: [id])
+  items      OrderItem[]
+  offers     DeliveryOffer[]
+  events     OrderEvent[]
+  payments   Payment[]
+
+  @@index([customerId])
+  @@index([restaurantId])
+  @@index([riderId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String  @id @default(uuid())
+  orderId    String  @map("order_id")
+  menuItemId String? @map("menu_item_id")
+  name       String
+  quantity   Int
+  unitPrice  Decimal @db.Decimal(10, 2) @map("unit_price")
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id        String      @id @default(uuid())
+  orderId   String      @map("order_id")
+  eventType String      @default("ORDER_STATUS_CHANGED") @map("event_type")
+  status    OrderStatus
+  actorRole Role?       @map("actor_role")
+  actorId   String?     @map("actor_id")
+  note      String?
+  metadata  Json?
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+model DeliveryOffer {
+  id          String      @id @default(uuid())
+  orderId     String      @map("order_id")
+  riderId     String      @map("rider_id")
+  status      OfferStatus @default(PENDING)
+  expiresAt   DateTime    @map("expires_at")
+  respondedAt DateTime?   @map("responded_at")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider Rider @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, status])
+  @@index([riderId, status])
+  @@index([expiresAt])
+  @@map("delivery_offers")
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid())
+  key            String
+  customerId     String   @map("customer_id")
+  requestHash    String   @map("request_hash")
+  orderId        String   @map("order_id")
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([customerId, key])
+  @@index([customerId])
+  @@map("idempotency_records")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  orderId         String        @map("order_id")
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(PENDING)
+  providerEventId String?       @unique @map("provider_event_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+}
+
+model DispatchOutbox {
+  id               String       @id @default(uuid())
+  orderId          String       @map("order_id")
+  excludedRiderIds String[]     @default([]) @map("excluded_rider_ids")
+  attempt          Int          @default(1)
+  publishAttempts  Int          @default(0) @map("publish_attempts")
+  status           OutboxStatus @default(PENDING)
+  claimedBy        String?      @map("claimed_by")
+  claimExpiresAt   DateTime?    @map("claim_expires_at")
+  lastError        String?      @map("last_error")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  publishedAt      DateTime?    @map("published_at")
+
+  @@index([status, createdAt])
+  @@index([status, claimExpiresAt])
+  @@index([orderId])
+  @@map("dispatch_outbox")
+}
+
+model WebhookEvent {
+  id          String   @id @default(uuid())
+  eventId     String   @unique @map("event_id")
+  orderId     String?  @map("order_id")
+  type        String
+  amount      Decimal? @db.Decimal(10, 2)
+  processedAt DateTime @default(now()) @map("processed_at")
+
+  @@index([orderId])
+  @@map("webhook_events")
+}
