@@ -141,21 +141,27 @@ node scripts/simulator.js --no-cleanup
 
 ## Deployment (Render)
 
-A `render.yaml` Blueprint is included and defines:
-- **`tomato-live-api`**: Web service (`buildCommand: npm ci && npx prisma generate`, `preDeployCommand: npx prisma migrate deploy`, `startCommand: npm start`, `healthCheckPath: /health`).
-- **`tomato-live-worker`**: Background worker (`buildCommand: npm ci && npx prisma generate`, `startCommand: npm run worker`).
-- **`tomato-live-shared` (Environment Group)**: Shares `JWT_SECRET` (`generateValue: true`) and `PAYMENT_WEBHOOK_SECRET` across both API and worker services.
-- **`tomato-live-db`**: Managed PostgreSQL database.
-- **`tomato-live-redis`**: Managed Redis with `maxmemoryPolicy: noeviction` for BullMQ.
+A `render.yaml` Blueprint is included and defines a zero-cost challenge demonstration deployment:
+- **`tomato-live-api`**: Single Render Free Web Service (`plan: free`, `buildCommand: npm ci && npx prisma generate`, `startCommand: npx prisma migrate deploy && npm start`, `healthCheckPath: /health`) with the embedded BullMQ dispatch worker enabled via `EMBEDDED_WORKER=true`.
+- **PostgreSQL (Neon)**: External managed PostgreSQL configured via `DATABASE_URL` (`sync: false` in `render.yaml`).
+- **Redis (Upstash)**: External managed Redis over TLS configured via `REDIS_URL` (`sync: false` in `render.yaml`).
 
-**Deployment Status**: Configured in `render.yaml` and verified locally; **remote Render deployment is pending** until pushed to a connected Git repository and deployed on Render.
+> **Note**: The Render Free Web Service may sleep during periods of inactivity and is intended for challenge demonstration rather than guaranteed always-on production operation.
+
+**Live Links**:
+- **GitHub**: https://github.com/BT24CSE119/TOMATO_LIVE
+- **Live API**: https://tomato-live-api-imin.onrender.com
+- **Swagger**: https://tomato-live-api-imin.onrender.com/docs/
+- **Health**: https://tomato-live-api-imin.onrender.com/health
 
 ## Implemented vs Incomplete Features
 
 - **Implemented & Verified Locally**:
   - JWT authentication & RBAC, idempotent `POST /api/orders`, order lifecycle state machine & `OrderEvent` history, HMAC-SHA256 `POST /api/payments/webhook` with `WebhookEvent` replay protection, Redis GEO rider tracking & 60s offline detection, BullMQ async dispatch with `FOR UPDATE SKIP LOCKED` & `DispatchOutbox` recovery, SSE live tracking (`Last-Event-ID` replay, shared Pub/Sub gateway, Haversine ETA), grounded AI support (`POST /api/support/ask` deterministic fallback + `POST /api/support/chat` tool-calling adapter), `POST /api/eval/actors`, Swagger `/docs`, Jest unit/integration/concurrency suites, and `scripts/simulator.js`.
-- **Pending / Not Verified Live**:
-  - **Remote Render Deployment**: Not yet deployed to Render.
+- **Deployed on Render (Read-Only Smoke Checked)**:
+  - Deployed to `tomato-live-api` on Render Free with Neon PostgreSQL, Upstash Redis, and `EMBEDDED_WORKER=true`. Read-only checks confirmed `GET /health/live`, `GET /health`, `GET /docs/`, and `GET /api/restaurants` return HTTP `200`.
+- **Not Verified Live**:
+  - **Production E2E Flows**: Full mutating end-to-end order, payment, dispatch, and SSE flows have not been executed against the live Render deployment.
   - **External LLM Connectivity**: `POST /api/support/chat` with live Gemini/OpenAI API keys has not been verified against external endpoints (tested with mocked `fetch` responses; `POST /api/support/ask` works without external LLM keys via deterministic fallback).
 
 ## AI Usage Log
